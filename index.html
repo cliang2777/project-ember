@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+		<meta name="theme-color" content="#081018">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black">
+		<meta name="apple-mobile-web-app-title" content="余烬计划">
+		<title>余烬计划 · Project Ember</title>
+		<style>
+html, body {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	width: 100%;
+	height: 100%;
+	background-color: #081018;
+	color: #ebf2f7;
+	overflow: hidden;
+	touch-action: none;
+	overscroll-behavior: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+
+#stage {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	padding-top: env(safe-area-inset-top, 0px);
+	padding-right: env(safe-area-inset-right, 0px);
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+	padding-left: env(safe-area-inset-left, 0px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: #081018;
+	overflow: hidden;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+	html, body, #stage {
+		height: 100vh;
+		min-height: 100vh;
+	}
+	#stage {
+		bottom: auto;
+	}
+}
+
+#canvas {
+	position: absolute;
+	display: block;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background-color: #081018;
+	touch-action: none;
+	overscroll-behavior: none;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	box-sizing: border-box;
+	padding-top: env(safe-area-inset-top, 0px);
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+	background-color: #081018;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: visible;
+	z-index: 10;
+	font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif;
+}
+
+#status-splash {
+	max-height: 45%;
+	max-width: 65%;
+	margin: 0 auto 24px auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-notice, #status-retry {
+	display: none;
+}
+
+#status-label {
+	margin: 0 0 1rem;
+}
+
+#status-progress {
+	width: 56%;
+	max-width: 320px;
+	height: 8px;
+	accent-color: #65cfad;
+}
+
+#status-notice {
+	background-color: #261518;
+	border-radius: 6px;
+	border: 1px solid #df5e5e;
+	color: #ebf2f7;
+	line-height: 1.45;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 11;
+}
+
+#status-retry {
+	margin-top: 1rem;
+	padding: 0.65rem 1.5rem;
+	border: 1px solid #65cfad;
+	border-radius: 4px;
+	background: #14332d;
+	color: inherit;
+	font: inherit;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<link rel="manifest" href="index.manifest.json">
+
+	</head>
+	<body>
+		<div id="stage">
+			<canvas id="canvas">
+				Your browser does not support the canvas tag.
+			</canvas>
+		</div>
+
+		<noscript>
+			请在浏览器中启用 JavaScript 后打开游戏。
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--false use-filter--true" src="index.png" alt="">
+			<p id="status-label">正在加载《余烬计划》</p>
+			<progress id="status-progress" aria-label="游戏加载进度"></progress>
+			<div id="status-notice" role="alert"></div>
+			<button id="status-retry" type="button">重新加载</button>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":44277472,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_THREADS_ENABLED = false;
+
+(function setupSafeAreaCanvas() {
+	const stage = document.getElementById('stage');
+	const canvas = document.getElementById('canvas');
+	// The canvas is full-bleed vertically. Godot places interactive controls inside these insets.
+	const metrics = window.emberCanvasMetrics = { top: 0, bottom: 0, onChange: null };
+
+	function fitCanvas() {
+		if (!stage || !canvas) return;
+		const cs = window.getComputedStyle(stage);
+		const padT = parseFloat(cs.paddingTop) || 0;
+		const padR = parseFloat(cs.paddingRight) || 0;
+		const padB = parseFloat(cs.paddingBottom) || 0;
+		const padL = parseFloat(cs.paddingLeft) || 0;
+		const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+		const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
+		const stageH = stage.clientHeight || window.innerHeight || 1;
+		const availW = Math.max(1, stage.clientWidth - padL - padR);
+		const rawPortrait = (window.innerHeight || stageH) >= availW;
+		const screenH = (standalone && isIPhone)
+			? (rawPortrait ? Math.max(window.screen.height || 0, window.screen.width || 0) : Math.min(window.screen.height || 0, window.screen.width || 0))
+			: 0;
+		const fullH = Math.max(stageH, window.innerHeight || 0, document.documentElement.clientHeight || 0, screenH);
+		const vvH = window.visualViewport?.height || stageH;
+		const visibleH = standalone ? fullH : Math.min(stageH, vvH);
+		const portrait = visibleH > availW;
+		const cssH = Math.max(1, Math.floor(visibleH));
+		if (standalone && stage.style.height !== cssH + 'px') {
+			stage.style.height = cssH + 'px';
+			document.documentElement.style.height = cssH + 'px';
+			document.body.style.height = cssH + 'px';
+		}
+		const safeH = Math.max(1, cssH - padT - padB);
+		// Wider windows keep the original portrait game column.
+		const cssW = Math.max(1, Math.floor(Math.min(availW, safeH * 941 / (portrait ? 1652 : 1672))));
+		const left = padL + (availW - cssW) / 2;
+		const top = window.visualViewport?.offsetTop || 0;
+		const nextTop = padT / cssH, nextBottom = padB / cssH;
+		const insetsChanged = metrics.top !== nextTop || metrics.bottom !== nextBottom;
+		metrics.top = nextTop;
+		metrics.bottom = nextBottom;
+		canvas.style.left = left + 'px';
+		canvas.style.top = top + 'px';
+		const dpr = Math.min(window.devicePixelRatio || 1, 3);
+		const pxW = Math.max(1, Math.round(cssW * dpr));
+		const pxH = Math.max(1, Math.round(cssH * dpr));
+		if (canvas.style.width !== cssW + 'px') canvas.style.width = cssW + 'px';
+		if (canvas.style.height !== cssH + 'px') canvas.style.height = cssH + 'px';
+		if (canvas.width !== pxW || canvas.height !== pxH) {
+			canvas.width = pxW;
+			canvas.height = pxH;
+		}
+		if (insetsChanged && metrics.onChange) metrics.onChange();
+	}
+
+	fitCanvas();
+	window.addEventListener('resize', fitCanvas, { passive: true });
+	window.addEventListener('orientationchange', function () {
+		setTimeout(fitCanvas, 80);
+		setTimeout(fitCanvas, 260);
+	}, { passive: true });
+	window.addEventListener('pageshow', fitCanvas, { passive: true });
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', fitCanvas, { passive: true });
+	}
+	if (typeof ResizeObserver !== 'undefined') {
+		new ResizeObserver(fitCanvas).observe(stage);
+	}
+	setTimeout(fitCanvas, 120);
+	setTimeout(fitCanvas, 450);
+}());
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusLabel = document.getElementById('status-label');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+	const statusRetry = document.getElementById('status-retry');
+
+	statusRetry.addEventListener('click', () => window.location.reload());
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusLabel.style.display = mode === 'progress' ? 'block' : 'none';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusRetry.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function displayFailureNotice(err, message = '游戏加载失败。检查网络后，可以重新加载。') {
+		console.error(err);
+		statusNotice.textContent = message;
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	if (typeof Engine === 'undefined') {
+		displayFailureNotice('The engine script did not load.');
+		return;
+	}
+
+	if ('serviceWorker' in navigator) {
+		navigator.serviceWorker.getRegistration().then((reg) => {
+			if (!reg) return;
+			if (reg.waiting) reg.waiting.postMessage('update');
+			reg.addEventListener('updatefound', () => {
+				const sw = reg.installing;
+				if (!sw) return;
+				sw.addEventListener('statechange', () => {
+					if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+						sw.postMessage('update');
+					}
+				});
+			});
+			reg.update().catch(() => {});
+		}).catch(() => {});
+	}
+
+	const engine = new Engine(GODOT_CONFIG);
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			displayFailureNotice(missing.join('\n'), '这个浏览器无法运行游戏。请用最新版 Safari 或 Chrome 打开。');
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
